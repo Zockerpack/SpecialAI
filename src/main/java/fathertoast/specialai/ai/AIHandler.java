@@ -21,6 +21,7 @@ import net.minecraft.pathfinding.PathNavigateGround;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -41,6 +42,9 @@ class AIHandler
 	
 	private static final String DEFEND_VILLAGE_TAG = "DefendVillage";
 	private static final String DEPACIFY_TAG       = "Depacify";
+	
+	// The world time of the last hit taken by a depacified mob (used for the reset cooldown).
+	static final String DEPACIFY_LAST_HIT_TAG = "DepacifyLastHit";
 	
 	public static final String DOOR_BREAK_TAG        = "DoorBreaking";
 	public static final String DOOR_BREAK_SPEED      = "DoorBreakSpeed";
@@ -144,6 +148,29 @@ class AIHandler
 		if( depacify > 1 ) {
 			entity.targetTasks.addTask( 1, new EntityAINearestAttackableTarget<>( entity, EntityPlayer.class, true ) );
 		}
+		entity.tasks.addTask( getPassivePriority( entity ), new EntityAIDepacifyReset( entity ) );
+	}
+	
+	// Resets a depacified mob's aggression, returning it to a passive state.
+	// The hurt-by-target task is replaced with a fresh one (rather than removed) so that the mob
+	// can still react to future hits.
+	static
+	void resetDepacifyAI( EntityCreature entity )
+	{
+		// The current hurt-by-target task would re-set the attack target on the next tick,
+		// so it must be replaced for the reset to stick.
+		for( EntityAITasks.EntityAITaskEntry entry : entity.targetTasks.taskEntries.toArray( new EntityAITasks.EntityAITaskEntry[ 0 ] ) ) {
+			if( entry.action instanceof EntityAIHurtByTarget ) {
+				entity.targetTasks.removeTask( entry.action );
+				entity.targetTasks.addTask( 0, new EntityAIHurtByTarget( entity, Config.get( ).REACT_AI.CALL_HELP ) );
+			}
+		}
+		
+		entity.setRevengeTarget( null );
+		entity.setAttackTarget( null );
+		entity.getNavigator( ).clearPath( );
+		
+		SpecialAIMod.getTag( entity ).removeTag( DEPACIFY_LAST_HIT_TAG );
 	}
 	
 	// Sets the entity's "call for help" to true.
@@ -363,6 +390,8 @@ class AIHandler
 				else {
 					depacify = 0;
 				}
+				// Persist the decision so that it survives reloads and can be checked by other code.
+				tag.setByte( DEPACIFY_TAG, depacify );
 			}
 			if( depacify > 0 ) {
 				addHurtByTargetAI( (EntityCreature) theEntity, depacify, addedAttackAI );
@@ -449,6 +478,31 @@ class AIHandler
 		}
 		EliteAIHandler.addSpecialAI( theEntity, aiTag, tag.getBoolean( FORCE_INIT_TAG ) );
 		tag.removeTag( FORCE_INIT_TAG );
+	}
+	
+	/**
+	 * Called by EntityLivingBase.damageEntity().
+	 * EntityLivingBase entityLiving = the entity being hurt.
+	 * DamageSource source = the source of the damage.
+	 *
+	 * Records when depacified mobs were last hit, so that their aggression can be reset
+	 * after a cooldown (see EntityAIDepacifyReset).
+	 */
+	@SubscribeEvent( priority = EventPriority.NORMAL )
+	public
+	void onLivingHurt( LivingHurtEvent event )
+	{
+		if( !(event.getEntityLiving( ) instanceof EntityCreature) )
+			return;
+		if( event.getSource( ).getTrueSource( ) == null )
+			return; // Only count hits dealt by entities, not environmental damage
+		
+		EntityLivingBase entity = event.getEntityLiving( );
+		NBTTagCompound     tag   = SpecialAIMod.getTag( entity );
+		if( !tag.hasKey( DEPACIFY_TAG, NBT_TYPE_PRIMITIVE ) || tag.getByte( DEPACIFY_TAG ) <= 0 )
+			return;
+		
+		tag.setLong( DEPACIFY_LAST_HIT_TAG, entity.world.getTotalWorldTime( ) );
 	}
 	
 	/**

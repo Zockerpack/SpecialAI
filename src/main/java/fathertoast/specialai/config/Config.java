@@ -117,6 +117,20 @@ class Config
 			"May or may not work on mod mobs."
 		);
 		
+		public final boolean RESET_ON_DEATH = prop(
+			"depacify_reset_on_death", true,
+			"If true, depacified mobs will stop attacking (reset) when the player they are attacking dies.\n" +
+			"Dead players remain in the world as valid targets, so vanilla will not drop them on its own."
+		);
+		
+		public final int RESET_COOLDOWN = prop(
+			"depacify_reset_cooldown", 30,
+			"The number of seconds after the last hit for a depacified mob to reset (forget its target\n" +
+			"and go back to being passive). The cooldown restarts every time the mob is hit.\n" +
+			"Set to 0 to disable the cooldown.",
+			PropertyCategory.R_INT_POS0
+		);
+		
 		public final boolean EAT_BREEDING_ITEMS = prop(
 			"eat_breeding_items", true,
 			"If true, passive mobs will seek out and eat the items used to breed them laying on the floor."
@@ -338,8 +352,9 @@ class Config
 		}
 		
 		public final boolean ENABLED = prop(
-			"_enabled", true,
-			"If true, mobs will destroy blocks while not doing anything else."
+			"_enabled", false,
+			"If true, mobs will destroy blocks while not doing anything else.\n" +
+			"Disabled by default because idle griefing is generally considered annoying."
 		);
 		
 		public final boolean BREAK_LIGHTS = prop(

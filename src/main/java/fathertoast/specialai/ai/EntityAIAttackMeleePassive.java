@@ -38,6 +38,19 @@ class EntityAIAttackMeleePassive extends EntityAIAttackMelee
 		}
 	}
 	
+	// The vanilla updateTask does not expect the attack target to be cleared while the task is
+	// still executing (it happens e.g. when the depacify reset ai forgets the target), and would
+	// throw an NPE in that case. Tasks are only removed from execution every few ticks, so this
+	// has to be guarded here.
+	@Override
+	public
+	void updateTask( )
+	{
+		if( attacker.getAttackTarget( ) != null ) {
+			super.updateTask( );
+		}
+	}
+	
 	// External implementation of EntityMob.attackEntityAsMob(Entity) for normally passive mobs.
 	private
 	void attackEntityAsMob( EntityLivingBase target )
