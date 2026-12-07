@@ -1,0 +1,76 @@
+buildscript {
+    repositories {
+        maven { url = "https://maven.minecraftforge.net/" }
+        mavenCentral()
+    }
+    dependencies {
+        classpath "net.minecraftforge.gradle:ForgeGradle:3.+"
+    }
+}
+
+apply plugin: "net.minecraftforge.gradle"
+
+version = "1.2.0"
+group = "fathertoast.specialai"
+archivesBaseName = "SpecialAI"
+ext.mcVersion = "1.12.2"
+
+sourceCompatibility = targetCompatibility = compileJava.sourceCompatibility = compileJava.targetCompatibility = "1.8"
+
+minecraft {
+    mappings channel: "snapshot", version: "20171003-1.12"
+
+    runs {
+        client {
+            workingDirectory project.file("run")
+            property "forge.logging.markers", "SCAN,REGISTRIES,REGISTRYDUMP"
+            property "forge.logging.console.level", "debug"
+        }
+
+        server {
+            property "forge.logging.markers", "SCAN,REGISTRIES,REGISTRYDUMP"
+            property "forge.logging.console.level", "debug"
+        }
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:1.12.2-14.23.5.2864"
+}
+
+processResources {
+    // Replace ${version} and ${mcversion} in mcmod.info at build time.
+    inputs.property "version", project.version
+    inputs.property "mcversion", project.ext.mcVersion
+
+    from(sourceSets.main.resources.srcDirs) {
+        include "mcmod.info"
+        expand "version": project.version, "mcversion": project.ext.mcVersion
+    }
+    from(sourceSets.main.resources.srcDirs) {
+        exclude "mcmod.info"
+    }
+}
+
+jar {
+    manifest {
+        attributes([
+            "Specification-Title": "specialai",
+            "Specification-Vendor": "fathertoast",
+            "Specification-Version": "1",
+            "Implementation-Title": project.name,
+            "Implementation-Version": "${version}",
+            "Implementation-Vendor": "fathertoast"
+        ])
+    }
+}
+
+// Reobfuscate the jar so it is usable in a real game.
+jar.finalizedBy("reobfJar")
+
+// FG3+ does not jar the classes/resources for dev runs, so merge the output dirs.
+sourceSets.each {
+    def dir = layout.buildDirectory.file("sourcesSets/$it.name").get().asFile
+    it.output.resourcesDir = dir
+    it.java.outputDir = dir
+}
